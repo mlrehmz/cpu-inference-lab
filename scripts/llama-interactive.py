@@ -30,9 +30,14 @@ parser.add_argument("--workload", choices=("chat", "prefill", "decode"), default
 parser.add_argument("--port", type=int, default=19474)
 parser.add_argument("--hypothesis", default="Reference configuration")
 parser.add_argument("--model-sha256")
+parser.add_argument("--max-tokens", type=int, help="Override the workload completion budget")
+parser.add_argument("--no-server-warmup", action="store_true")
+parser.add_argument("--skip-request-warmup", action="store_true")
 args = parser.parse_args()
 if min(args.threads, args.batch_threads, args.context, args.repeats) < 1:
     parser.error("threads, context and repeat count must be positive")
+if args.max_tokens is not None and args.max_tokens < 1:
+    parser.error("--max-tokens must be positive")
 require_guard(retries=2, log=args.output / "guard.jsonl")
 server_bin = args.server.resolve(strict=True)
 engine = server_bin.parent
@@ -61,6 +66,8 @@ for flag, value in (("-b", args.batch), ("-ub", args.ubatch)):
         command.extend((flag, str(value)))
 if args.affinity:
     command[:0] = ["taskset", "-c", args.affinity]
+if args.no_server_warmup:
+    command.append("--no-warmup")
 chat_prompt = "In two sentences, explain why a CPU cache reduces memory latency."
 prompt = chat_prompt
 if args.workload == "prefill":
@@ -70,10 +77,11 @@ elif args.workload == "decode":
     prompt = "List 100 reasons to read books. Use one complete sentence for each."
 request = dict(messages=[dict(role="user", content=prompt)], stream=True,
                stream_options=dict(include_usage=True),
-               max_tokens={"chat": 128, "prefill": 8, "decode": 48}[args.workload],
+               max_tokens=args.max_tokens or {"chat": 128, "prefill": 8, "decode": 48}[args.workload],
                temperature=0, seed=42)
 manifest = dict(command=command, model_path=str(model), request=request, repeats=args.repeats,
                 hypothesis=args.hypothesis, workload=args.workload,
+                request_warmup=not args.skip_request_warmup,
                 model_sha256=args.model_sha256,
                 runner_sha256=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
                 git_commit=subprocess.check_output(["git", "rev-parse", "HEAD"],
@@ -85,7 +93,8 @@ repeats_path.mkdir(exist_ok=True)
 staged_rows = sorted(repeats_path.glob("*.json"))
 if staged_rows:
     saved = json.loads(manifest_path.read_text())
-    for key in ("command", "request", "repeats", "model_sha256", "runner_sha256", "git_commit"):
+    for key in ("command", "request", "repeats", "model_sha256", "runner_sha256",
+                "git_commit", "request_warmup"):
         if saved.get(key) != manifest[key]:
             raise SystemExit(f"Resume configuration changed: {key}. Use a new output directory.")
 else:
@@ -163,7 +172,8 @@ with (attempt / "server.txt").open("w") as log:
             if not (run / "startup.json").exists():
                 (run / "startup.json").write_text(startup)
             print(f"Server ready in {startup_ms:.0f} ms", flush=True)
-            for repeat in (0, *range(len(rows) + 1, args.repeats + 1)):
+            warmup = () if args.skip_request_warmup else (0,)
+            for repeat in (*warmup, *range(len(rows) + 1, args.repeats + 1)):
                 message = urllib.request.Request(
                     url + "/v1/chat/completions", json.dumps(request).encode(),
                     {"Content-Type": "application/json"}
