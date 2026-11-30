@@ -29,7 +29,7 @@ The screenshot below shows an interactive local chat, the available terminal com
 
 ## Explore the work
 
-- [Technical report (PDF)](output/pdf/cpu-inference-lab-report.pdf)
+- [Print-ready report (PDF)](output/pdf/cpu-inference-lab-report.pdf)
 - [User guide](docs/user-guide.md)
 - [Technical findings and measurement limits](docs/practical-findings.md)
 
