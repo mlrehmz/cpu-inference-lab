@@ -256,6 +256,10 @@ def main():
         return 130
 
 
+def handle_sigterm(signum, frame):
+    raise KeyboardInterrupt
+
+
 if __name__ == "__main__":
-    signal.signal(signal.SIGTERM, lambda *_: signal.raise_signal(signal.SIGINT))
+    signal.signal(signal.SIGTERM, handle_sigterm)
     raise SystemExit(main())
