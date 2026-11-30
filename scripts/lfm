@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Start the pinned LFM3 chat CLI under the project resource guard.
+set -euo pipefail
+
+root="$(dirname -- "$(readlink -f -- "${BASH_SOURCE[0]}")")/.."
+root="$(cd -- "$root" && pwd)"
+bin="$root/runtimes/b12774/llama-b12774"
+model="$root/models/hf-lab/hub/models--LiquidAI--LFM3-1.7B-GGUF/snapshots/cd0c74c575b5c416f3011b5b4c298077f26ca8c2/LFM3-1.7B-Q4_K_M.gguf"
+
+if [[ ! -x "$bin/llama-cli" || ! -s "$model" ]]; then
+    printf '%s\n' 'LFM3 is not installed. Run bash scripts/practical-setup.sh from the project directory.' >&2
+    exit 1
+fi
+
+export LD_LIBRARY_PATH="$bin${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+exec python3 "$root/scripts/lab_guard.py" -- \
+    "$bin/llama-cli" -m "$model" -ngl 0 \
+    -t "${THREADS:-4}" -tb "${BATCH_THREADS:-${THREADS:-4}}" \
+    -c 4096 -b 2048 -ub 512 --no-warmup --reasoning off --simple-io "$@"
