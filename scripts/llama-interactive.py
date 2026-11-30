@@ -33,6 +33,7 @@ parser.add_argument("--model-sha256")
 parser.add_argument("--max-tokens", type=int, help="Override the workload completion budget")
 parser.add_argument("--no-server-warmup", action="store_true")
 parser.add_argument("--skip-request-warmup", action="store_true")
+parser.add_argument("--kinetic", action="store_true", help="Use the Kinetic CPU server")
 args = parser.parse_args()
 if min(args.threads, args.batch_threads, args.context, args.repeats) < 1:
     parser.error("threads, context and repeat count must be positive")
@@ -68,6 +69,11 @@ if args.affinity:
     command[:0] = ["taskset", "-c", args.affinity]
 if args.no_server_warmup:
     command.append("--no-warmup")
+if args.kinetic:
+    command = [str(server_bin), "serve", str(model), "--device", "cpu",
+               "-t", str(args.threads), "-c", str(args.context),
+               "--host", "127.0.0.1", "--port", str(port), "--no-prompt-cache",
+               "--off", "rad1", "--cache-dir", str(attempt / "cache")]
 chat_prompt = "In two sentences, explain why a CPU cache reduces memory latency."
 prompt = chat_prompt
 if args.workload == "prefill":
