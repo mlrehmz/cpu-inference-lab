@@ -8,14 +8,14 @@ The retained setup is the official llama.cpp CPU archive b12774 with LiquidAI LF
 
 The matched request used a 26-token prompt and 48 generated tokens on AC power with ordinary workstation activity. Each setting was run once. TTFT is client time to first visible text; completion time is end-to-end.
 
-| Runtime | Threads | TTFT | Completion | Decode | Peak server RSS |
+| Runtime | Generation / batch threads | TTFT | Completion | Decode | Peak server RSS |
 |---|---:|---:|---:|---:|---:|
-| llama.cpp b12774 | 2 | 778 ms | 5.35 s | 10.29 tok/s | 1.83 GiB |
-| llama.cpp b12774 | 4 | 551 ms | 3.84 s | 14.27 tok/s | 1.83 GiB |
-| llama.cpp b12774 | 8 | 515 ms | 4.59 s | 11.55 tok/s | 1.83 GiB |
+| llama.cpp b12774 | 2 / 2 | 778 ms | 5.35 s | 10.29 tok/s | 1.83 GiB |
+| llama.cpp b12774 | 4 / 4 | 551 ms | 3.84 s | 14.27 tok/s | 1.83 GiB |
+| llama.cpp b12774 | 8 / 8 | 515 ms | 4.59 s | 11.55 tok/s | 1.83 GiB |
 | Kinetic 0.1.1 | 4 | 231 ms | 2.84 s | Not available | 1.11 GiB |
 
-Four threads gave the best observed llama.cpp completion time. Eight threads showed the lowest TTFT by 36 ms relative to four threads, but completed more slowly. The small TTFT difference is based on single runs and should not be treated as a reliable ranking.
+Four threads gave the best observed llama.cpp completion time. Eight generation and eight batch threads showed the lowest TTFT by 36 ms relative to four and four, but completed more slowly. The two thread pools changed together, so their individual effects were not isolated. The small TTFT difference is based on single runs and should not be treated as a reliable ranking.
 
 Kinetic's single successful run finished about 26% sooner than the four-thread llama.cpp run and reported lower peak server RSS. A preceding Kinetic attempt failed before measurement. The successful run has no separate decode-rate result, repeated trial or matching quality checks. The evidence is promising but too limited to select Kinetic as the operational runtime.
 
