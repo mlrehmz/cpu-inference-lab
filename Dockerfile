@@ -15,6 +15,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
     && install -o 10001 -g 10001 -m 0600 /dev/null /models/.lfm.lock
 COPY --from=fetch /runtime/ /opt/llama/
 COPY --chmod=755 docker/lfm-container /usr/local/bin/lfm
+COPY LICENSE /usr/share/doc/cpu-inference-lab/LICENSE
 ENV LD_LIBRARY_PATH=/opt/llama HOME=/tmp
 USER 10001:10001
 VOLUME ["/models"]
