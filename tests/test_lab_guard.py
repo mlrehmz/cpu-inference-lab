@@ -1,4 +1,5 @@
 """Check resource decisions, process termination, and exclusive ownership."""
+from collections import deque
 import fcntl
 from pathlib import Path
 import subprocess
@@ -24,14 +25,26 @@ class LabGuardTests(unittest.TestCase):
         previous = sample(clock=99)
         for change in (
             {"temperature_c": 85}, {"available_kib": 2 * 1024 * 1024},
-            {"throttle_counts": {"package": 1}}, {"swap_pages": 2048},
-            {"cpu_pressure_avg10": 20},
+            {"throttle_counts": {"package": 1}},
         ):
             with self.subTest(change=change):
                 self.assertIsNotNone(lab_guard.condition(sample(**change), previous, 4096))
         self.assertIsNone(lab_guard.condition(sample(temperature_c=78), previous, 4096))
         self.assertIsNotNone(lab_guard.condition(
             sample(temperature_c=78), previous, 4096, recovering=True
+        ))
+
+    def test_swap_requires_a_full_window(self):
+        window = deque()
+        self.assertIsNone(lab_guard.sustained_swap(sample(clock=1), window, 4096))
+        self.assertIsNone(lab_guard.sustained_swap(
+            sample(clock=1.25, swap_pages=1368), window, 4096
+        ))
+        self.assertIsNone(lab_guard.sustained_swap(
+            sample(clock=4, swap_pages=1368), window, 4096
+        ))
+        self.assertIsNotNone(lab_guard.sustained_swap(
+            sample(clock=7, swap_pages=8000), window, 4096
         ))
 
     def test_guard_terminates_a_running_child(self):

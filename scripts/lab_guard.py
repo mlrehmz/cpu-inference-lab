@@ -1,5 +1,6 @@
 """Serialize CPU-intensive lab commands and stop them when the host needs relief."""
 import argparse
+from collections import deque
 from datetime import datetime, timezone
 import fcntl
 import json
@@ -17,10 +18,8 @@ RECOVER_C = 72
 RECOVER_S = 15
 MIN_RAM_KIB = 3 * 1024 * 1024
 SWAP_LIMIT_BYTES_S = 8 * 1024 * 1024
-STOP_CPU_PRESSURE = 20
-START_CPU_PRESSURE = 10
 GUARD_STOP = 75
-EXTERNAL_CORES = 1.5
+SWAP_WINDOW_S = 3
 
 
 def busy_ticks():
@@ -77,6 +76,7 @@ class Host:
                              for p in self.throttle},
             available_kib=int(memory["MemAvailable"].split()[0]),
             swap_used_kib=int(memory["SwapTotal"].split()[0]) - int(memory["SwapFree"].split()[0]),
+            swap_in_pages=int(vm["pswpin"]), swap_out_pages=int(vm["pswpout"]),
             swap_pages=int(vm["pswpin"]) + int(vm["pswpout"]),
             cpu_pressure_avg10=float(cpu["some"].split()[0].split("=")[1]),
         )
@@ -88,17 +88,22 @@ def condition(current, previous, page_bytes, recovering=False):
         return f"temperature at or above {temp_limit} C"
     if current["available_kib"] < MIN_RAM_KIB:
         return "less than 3 GiB available RAM"
-    pressure = START_CPU_PRESSURE if recovering else STOP_CPU_PRESSURE
-    if current["cpu_pressure_avg10"] >= pressure:
-        return f"CPU pressure avg10 at or above {pressure}%"
     if previous:
         if any(current["throttle_counts"][key] > old
                for key, old in previous["throttle_counts"].items()):
             return "hardware thermal throttle counter increased"
-        elapsed = current["clock"] - previous["clock"]
-        swap_bytes = (current["swap_pages"] - previous["swap_pages"]) * page_bytes
-        if elapsed > 0 and swap_bytes / elapsed >= SWAP_LIMIT_BYTES_S:
-            return "swap traffic at or above 8 MiB/s"
+    return None
+
+
+def sustained_swap(current, window, page_bytes):
+    window.append((current["clock"], current["swap_pages"]))
+    while len(window) > 1 and current["clock"] - window[1][0] >= SWAP_WINDOW_S:
+        window.popleft()
+    elapsed = current["clock"] - window[0][0]
+    if elapsed >= SWAP_WINDOW_S:
+        traffic = (current["swap_pages"] - window[0][1]) * page_bytes
+        if traffic / elapsed >= SWAP_LIMIT_BYTES_S:
+            return "sustained swap traffic at or above 8 MiB/s"
     return None
 
 
@@ -107,15 +112,15 @@ def wait_for_recovery(host, log, timeout):
     steady_since = None
     previous = None
     previous_cpu = None
+    window = deque()
     while time.monotonic() < deadline:
         current = host.sample()
-        reason = condition(current, previous, host.page_bytes, recovering=True)
+        swap_reason = sustained_swap(current, window, host.page_bytes)
+        reason = condition(current, previous, host.page_bytes, recovering=True) or swap_reason
         if os.environ.get("CPU_LAB_CHECK_EXTERNAL") == "1":
             cpu = (time.monotonic(), busy_ticks())
             if previous_cpu:
                 current["external_busy_cores"] = external_busy(cpu, previous_cpu)
-                if current["external_busy_cores"] >= EXTERNAL_CORES:
-                    reason = reason or "background CPU occupancy exceeds 1.5 logical cores"
             previous_cpu = cpu
         log("recovery_sample", sample=current, reason=reason)
         if reason:
@@ -179,19 +184,16 @@ def execute(host, log, command, lock_fd):
     try:
         check_external = os.environ.get("CPU_LAB_CHECK_EXTERNAL") == "1"
         previous_cpu = None
-        busy_intervals = 0
+        window = deque()
         while process.poll() is None:
             current = host.sample()
-            reason = condition(current, previous, host.page_bytes)
+            swap_reason = sustained_swap(current, window, host.page_bytes)
+            reason = condition(current, previous, host.page_bytes) or swap_reason
             if check_external and (previous_cpu is None or
                                    current["clock"] - previous_cpu[0] >= 1):
                 cpu = (current["clock"], busy_ticks() - group_ticks(process.pid))
                 if previous_cpu:
                     current["external_busy_cores"] = external_busy(cpu, previous_cpu)
-                    busy_intervals = (busy_intervals + 1
-                                      if current["external_busy_cores"] >= EXTERNAL_CORES else 0)
-                    if busy_intervals >= 3:
-                        reason = reason or "sustained external CPU occupancy exceeds 1.5 logical cores"
                 previous_cpu = cpu
             log("running_sample", sample=current, reason=reason)
             if reason:
