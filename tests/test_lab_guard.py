@@ -1,8 +1,8 @@
 """Check resource decisions, process termination, and exclusive ownership."""
 from collections import deque
 import fcntl
+from io import StringIO
 from pathlib import Path
-import subprocess
 import sys
 import tempfile
 import time
@@ -59,25 +59,32 @@ class LabGuardTests(unittest.TestCase):
         with tempfile.TemporaryFile() as lock:
             start = time.monotonic()
             status = lab_guard.execute(
-                SimulatedHost(), lambda event, **_: events.append(event),
-                [sys.executable, "-c", "import time; time.sleep(30)"], lock.fileno(),
+                SimulatedHost(), lambda event, **fields: events.append((event, fields)),
+                [sys.executable, "-c", "import time; time.sleep(30)", "private prompt"],
+                lock.fileno(),
             )
         self.assertEqual(status, lab_guard.GUARD_STOP)
-        self.assertIn("paused", events)
+        self.assertEqual(events[0], ("started", {}))
+        self.assertIn("paused", [event for event, _ in events])
         self.assertLess(time.monotonic() - start, 5)
 
     def test_second_entry_cannot_run_while_lock_is_held(self):
-        root = lab_guard.ROOT
-        path = root / "logs/cpu-work.lock"
-        path.parent.mkdir(parents=True, exist_ok=True)
-        with tempfile.TemporaryDirectory() as tmp, path.open("a") as holder:
-            fcntl.flock(holder, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            result = subprocess.run([
-                sys.executable, str(root / "scripts/lab_guard.py"), "--log",
-                str(Path(tmp) / "log"), "--", "true",
-            ], capture_output=True, text=True, check=False)
-        self.assertEqual(result.returncode, lab_guard.GUARD_STOP)
-        self.assertIn("exclusive CPU lock", result.stderr)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            logs = root / "logs"
+            logs.mkdir()
+            stderr = StringIO()
+            with (logs / "cpu-work.lock").open("a") as holder:
+                fcntl.flock(holder, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                with (
+                    patch.object(lab_guard, "ROOT", root),
+                    patch.object(lab_guard, "Host"),
+                    patch.object(sys, "argv", ["lab_guard.py", "--", "true"]),
+                    patch.object(sys, "stderr", stderr),
+                ):
+                    status = lab_guard.main()
+        self.assertEqual(status, lab_guard.GUARD_STOP)
+        self.assertIn("exclusive CPU lock", stderr.getvalue())
 
     def test_recovery_window_restarts_after_bad_sample(self):
         class SimulatedHost:

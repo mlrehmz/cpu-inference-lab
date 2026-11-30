@@ -175,7 +175,7 @@ def require_guard(retries=0, log=None):
 
 def execute(host, log, command, lock_fd):
     env = dict(os.environ, CPU_LAB_GUARD_FD=str(lock_fd))
-    log("started", command=command)
+    log("started")
     previous = host.sample()
     process = subprocess.Popen(
         ["nice", "-n", "10", *command], start_new_session=True,
