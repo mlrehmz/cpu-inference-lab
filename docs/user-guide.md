@@ -109,16 +109,16 @@ The script records only local output under ignored `logs/`; it does not make a b
 Build from the checkout on Linux x86-64 with AVX2, FMA, F16C and BMI2:
 
 ```sh
-docker build --platform linux/amd64 -t cpu-inference-lab:0.1.0 .
-docker run --rm --init -it -v lfm-models:/models cpu-inference-lab:0.1.0
+docker pull haaamzaaah/cpu-inference-lab:0.1.0
+docker run --rm --init -it -v lfm-models:/models haaamzaaah/cpu-inference-lab:0.1.0
 ```
 
 The first launch downloads the pinned Q4_K_M GGUF directly from Hugging Face without authentication and verifies SHA-256 before moving it into place. The dedicated Docker volume is mounted at `/models`. Its lock serializes containers sharing that volume. Use one model volume for this workstation and avoid running native inference at the same time. The container runs as UID/GID 10001 with reduced process priority. Use native `lfm` when you need the host thermal and memory guard. Docker does not implement the host guard.
 
 ```sh
-docker run --rm cpu-inference-lab:0.1.0 --help
+docker run --rm haaamzaaah/cpu-inference-lab:0.1.0 --help
 docker run --rm --init -it --network none -v lfm-models:/models \
-  -e THREADS=4 cpu-inference-lab:0.1.0 --system-prompt 'Keep answers brief.'
+  -e THREADS=4 haaamzaaah/cpu-inference-lab:0.1.0 --system-prompt 'Keep answers brief.'
 ```
 
 Use the offline command after the initial download. Type a message and press Enter for streamed replies. Exit with `/exit` or Ctrl-C. `THREADS` sets both thread counts. The model takes about 1.1 GB on disk. Use the native installation if you want to keep only one local model copy.

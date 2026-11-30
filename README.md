@@ -25,9 +25,9 @@ On Linux x86-64 with AVX2, FMA, F16C and BMI2:
 Once the image is published, replace `YOUR_DOCKERHUB_NAMESPACE` with the publisher's verified Docker Hub namespace:
 
 ```sh
-docker pull YOUR_DOCKERHUB_NAMESPACE/cpu-inference-lab:0.1.0
+docker pull haaamzaaah/cpu-inference-lab:0.1.0
 docker run --rm --init -it -v lfm-models:/models \
-  YOUR_DOCKERHUB_NAMESPACE/cpu-inference-lab:0.1.0
+  haaamzaaah/cpu-inference-lab:0.1.0
 ```
 
 Type a message and press Enter to chat. Use `/exit` or Ctrl-C to leave. To set a system prompt, append `--system-prompt 'Keep answers brief.'` after the image name.
