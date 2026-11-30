@@ -2,6 +2,7 @@
 /models/
 /runtimes/
 /logs/
+/tmp/
 /.agents/
 /.aws/
 /.codex/
