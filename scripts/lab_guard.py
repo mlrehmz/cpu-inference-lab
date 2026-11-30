@@ -20,6 +20,29 @@ SWAP_LIMIT_BYTES_S = 8 * 1024 * 1024
 STOP_CPU_PRESSURE = 20
 START_CPU_PRESSURE = 10
 GUARD_STOP = 75
+EXTERNAL_CORES = 1.5
+
+
+def busy_ticks():
+    ticks = list(map(int, Path("/proc/stat").read_text().splitlines()[0].split()[1:9]))
+    return sum(ticks) - ticks[3] - ticks[4]
+
+
+def group_ticks(group):
+    total = 0
+    for path in Path("/proc").glob("[0-9]*/stat"):
+        try:
+            fields = path.read_text().rsplit(")", 1)[1].split()
+        except (OSError, IndexError):
+            continue
+        if int(fields[2]) == group:
+            total += int(fields[11]) + int(fields[12])
+    return total
+
+
+def external_busy(now, before):
+    elapsed = now[0] - before[0]
+    return max(0, now[1] - before[1]) / elapsed / os.sysconf("SC_CLK_TCK")
 
 
 def read_pairs(path):
@@ -83,9 +106,17 @@ def wait_for_recovery(host, log, timeout):
     deadline = time.monotonic() + timeout
     steady_since = None
     previous = None
+    previous_cpu = None
     while time.monotonic() < deadline:
         current = host.sample()
         reason = condition(current, previous, host.page_bytes, recovering=True)
+        if os.environ.get("CPU_LAB_CHECK_EXTERNAL") == "1":
+            cpu = (time.monotonic(), busy_ticks())
+            if previous_cpu:
+                current["external_busy_cores"] = external_busy(cpu, previous_cpu)
+                if current["external_busy_cores"] >= EXTERNAL_CORES:
+                    reason = reason or "background CPU occupancy exceeds 1.5 logical cores"
+            previous_cpu = cpu
         log("recovery_sample", sample=current, reason=reason)
         if reason:
             steady_since = None
@@ -146,9 +177,22 @@ def execute(host, log, command, lock_fd):
         env=env, pass_fds=(lock_fd,),
     )
     try:
+        check_external = os.environ.get("CPU_LAB_CHECK_EXTERNAL") == "1"
+        previous_cpu = None
+        busy_intervals = 0
         while process.poll() is None:
             current = host.sample()
             reason = condition(current, previous, host.page_bytes)
+            if check_external and (previous_cpu is None or
+                                   current["clock"] - previous_cpu[0] >= 1):
+                cpu = (current["clock"], busy_ticks() - group_ticks(process.pid))
+                if previous_cpu:
+                    current["external_busy_cores"] = external_busy(cpu, previous_cpu)
+                    busy_intervals = (busy_intervals + 1
+                                      if current["external_busy_cores"] >= EXTERNAL_CORES else 0)
+                    if busy_intervals >= 3:
+                        reason = reason or "sustained external CPU occupancy exceeds 1.5 logical cores"
+                previous_cpu = cpu
             log("running_sample", sample=current, reason=reason)
             if reason:
                 print(f"Lab paused: {reason}.", file=sys.stderr, flush=True)
