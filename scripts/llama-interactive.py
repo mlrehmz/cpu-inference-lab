@@ -73,7 +73,7 @@ if args.kinetic:
     command = [str(server_bin), "serve", str(model), "--device", "cpu",
                "-t", str(args.threads), "-c", str(args.context),
                "--host", "127.0.0.1", "--port", str(port), "--no-prompt-cache",
-               "--off", "rad1", "--cache-dir", str(attempt / "cache")]
+               "--off", "rad1"]
 chat_prompt = "In two sentences, explain why a CPU cache reduces memory latency."
 prompt = chat_prompt
 if args.workload == "prefill":
@@ -156,7 +156,7 @@ def sample_host(pid, output, stop):
 with (attempt / "server.txt").open("w") as log:
     started = time.perf_counter()
     with subprocess.Popen(command, stdout=log, stderr=subprocess.STDOUT,
-                          env={**os.environ, "LD_LIBRARY_PATH": str(engine)}) as server:
+                          env={**os.environ, "XDG_CACHE_HOME": str((attempt / "cache").resolve()), "LD_LIBRARY_PATH": str(engine)}) as server:
         stop = threading.Event()
         sampler = threading.Thread(target=sample_host,
                                    args=(server.pid, attempt / "telemetry.jsonl", stop))
