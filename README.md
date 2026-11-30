@@ -22,7 +22,7 @@ On Linux x86-64 with AVX2, FMA, F16C and BMI2:
 
 ### Pull and run from Docker Hub
 
-Once the image is published, replace `YOUR_DOCKERHUB_NAMESPACE` with the publisher's verified Docker Hub namespace:
+Pull the published image from Docker Hub and start a terminal chat:
 
 ```sh
 docker pull haaamzaaah/cpu-inference-lab:0.1.0
