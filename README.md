@@ -2,27 +2,26 @@
 
 ![Linux](https://img.shields.io/badge/platform-Linux-blue) ![CPU inference](https://img.shields.io/badge/inference-CPU-blue) ![AVX2](https://img.shields.io/badge/ISA-AVX2-blue) ![Experimental](https://img.shields.io/badge/status-experimental-orange)
 
-How much decoding throughput can a commodity laptop CPU sustain after it warms up, and how do thread count, context length and quantization affect latency, memory use and output quality?
+This lab measures the latency, throughput and thermal limits of small language models on commodity CPUs. Initial hardware was an HP EliteBook 850 G5 with an Intel Core i5-8250U (4 cores, 8 threads, AVX2), 15.45 GiB usable RAM and Fedora Linux 45.
 
-The initial target is an HP EliteBook 850 G5 with an Intel Core i5-8250U (4 cores, 8 threads, AVX2), 15.45 GiB usable RAM and Fedora Linux 45. The planned first workload is LFM3-1.7B on CPU with llama.cpp. Hardware details describe the intended test machine. Model availability, artifact identity and runtime compatibility still need verification.
+## Practical result
 
-## Reproduce the foundation
+Retain **official llama.cpp b12774 with LiquidAI LFM3-1.7B Q4_K_M** for short CPU requests on this laptop. Four llama.cpp threads finished the matched short request in **3.84 s** at **14.27 decode tokens/s**, ahead of two and eight threads. Kinetic 0.1.1 completed that same token budget in **2.84 s** in a single run. The retained llama.cpp model passed four basic API quality checks at two threads.
 
-Use Linux, Python 3.11+ and GNU Make. From the repository root run:
+The long-prompt experiments and the final repeated-request check reached the **85°C** guard. Sustainable performance for this workload remains unverified.
+
+## Set up and run
+
+Use Linux x86-64, Bash, Python 3.11+, curl, tar, sha256sum and the Hugging Face CLI. The guard checks for the i5-8250U and its Linux thermal sensors.
 
 ```sh
-make setup
-make check
-make analyze
-make report
+bash scripts/practical-setup.sh
+bash scripts/practical-serve.sh
 ```
 
-Setup records basic environment metadata in local logs. Check runs syntax, indentation, schema and unit checks. Analysis reads curated JSONL and atomically replaces the aggregate. Report reads the same raw inputs and renders an SVG summary when measurements exist. Each command can be retried independently. The optional justfile forwards the same recipe names to Make. The default target runs cheap checks. All stages run in the foreground and exit.
+The default server binds to `127.0.0.1:8080`, uses four generation and four batch threads, and runs with the lab’s thermal and memory safeguards. Use `THREADS=2 BATCH_THREADS=2 bash scripts/practical-serve.sh` to reproduce the thread settings of the quality checks.
 
-## Measurements
-
-Use fixed prompts and generation settings, separate warmups from measured repeats and record the exact model and runtime build. Compare prefill and decode tokens/s, time to first token, peak resident memory, quality and thermal behavior over elapsed time. See the [experiment protocol](docs/methodology.md).
-
-## Results and limitations
-
-**Results pending.** The explicit `make benchmark` command currently checks readiness. Runtime execution, timed sampling, quality scoring and hardware-specific collectors belong to the next phase. Laptop cooling, power policy and workload shape limit how far results can generalize.
+- [Technical findings and reproduction details](docs/practical-findings.md)
+- [Measurements](results/processed/practical.csv)
+- [Thread comparison](results/figures/practical-threads.svg)
+- [Runtime latency comparison](results/figures/practical-runtime.svg)

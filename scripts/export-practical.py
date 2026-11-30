@@ -10,6 +10,7 @@ parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument("runs", type=Path)
 parser.add_argument("csv", type=Path)
 parser.add_argument("svg", type=Path)
+parser.add_argument("--runtime-svg", type=Path)
 args = parser.parse_args()
 rows = []
 for run in sorted(args.runs.glob("interactive-thermal-balanced-*-practical-*")):
@@ -22,6 +23,9 @@ for run in sorted(args.runs.glob("interactive-thermal-balanced-*-practical-*")):
     logs = [json.loads(line) for line in (run / "guard.jsonl").read_text().splitlines()]
     guard_samples = [x["sample"] for x in logs if x["event"] == "running_sample"]
     pauses = [x["reason"] for x in logs if x["event"] == "paused"]
+    rss = [int(line.split()[1]) / 1024 for sample in data
+           for line in sample.get("post_request_telemetry", {}).get("memory", [])
+           if line.startswith("VmHWM:")]
 
     def med(key):
         visits = [x[key] for x in data if x.get(key) is not None]
@@ -35,6 +39,7 @@ for run in sorted(args.runs.glob("interactive-thermal-balanced-*-practical-*")):
         completion_tokens=data[0]["usage"].get("completion_tokens") if data else None,
         ttft_ms=med("ttft_ms"), e2e_ms=med("e2e_ms"), decode_tok_s=med("decode_tok_s"),
         prefill_tok_s=med("prefill_tok_s"),
+        peak_server_rss_mib=round(max(rss), 2) if rss else None,
         peak_c=max((x["temperature_c"] for x in guard_samples), default=None),
         pause_reason=pauses[-1] if pauses else "", git_commit=manifest["git_commit"],
     ))
@@ -60,4 +65,24 @@ for i, row in enumerate(thread_rows):
                  f'<text x="{80+width:.1f}" y="{y+16}">{value:.2f} tokens/s</text>'])
 plot.append("</g></svg>")
 args.svg.write_text("\n".join(plot) + "\n")
+if args.runtime_svg:
+    matched = [r for r in rows if r["run"] in (
+        "4t-practical-48tok-1rep", "4t-practical-48tok-1rep-kinetic-engine-trial2"
+    ) and r["prompt_tokens"] == 26 and r["completion_tokens"] == 48 and r["e2e_ms"]]
+    if len(matched) != 2:
+        raise SystemExit("Runtime chart requires two completed, matched requests")
+    plot = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 215">',
+            '<rect width="680" height="215" fill="white"/>',
+            '<g font-family="sans-serif" fill="#182636">',
+            '<text x="24" y="34" font-size="20">Completion latency on CPU</text>',
+            '<text x="24" y="60" font-size="13">4 threads · Q4_K_M · 26 input / 48 output tokens · one request per runtime</text>']
+    scale = max(row["e2e_ms"] for row in matched)
+    for i, row in enumerate(matched):
+        y = 90 + 52 * i
+        width = 380 * row["e2e_ms"] / scale
+        name = "llama.cpp b12774" if row["runtime"] == "b12774" else "Kinetic 0.1.1"
+        plot += [f'<text x="24" y="{y+17}" font-size="14">{name}</text>',
+                 f'<rect x="166" y="{y}" width="{width:.1f}" height="25" fill="#2166AC"/>',
+                 f'<text x="{176+width:.1f}" y="{y+17}" font-size="14">{row["e2e_ms"]/1000:.2f} s</text>']
+    args.runtime_svg.write_text("\n".join([*plot, "</g></svg>"]) + "\n")
 print(f"Exported {len(rows)} practical trial records.")
