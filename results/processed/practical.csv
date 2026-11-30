@@ -1,0 +1,7 @@
+run,status,runtime,model_quant,workload,repetitions,prompt_tokens,completion_tokens,ttft_ms,e2e_ms,decode_tok_s,prefill_tok_s,peak_c,pause_reason,git_commit
+2t-practical-12tok-1rep,finished,b12774,Q4_K_M,decode,1,26,12,768.708,1736.733,11.365,33.925,69.0,,3ed67e8cc65101eb7627c262ee0ee5210e57a2b4
+2t-practical-48tok-1rep,finished,b12774,Q4_K_M,decode,1,26,48,778.327,5345.786,10.291,33.54,76.0,,3ed67e8cc65101eb7627c262ee0ee5210e57a2b4
+4t-practical-12tok-1rep-prefill-b0-ub0,paused,b12774,Q4_K_M,prefill,0,,,,,,,88.0,temperature at or above 85 C,3ed67e8cc65101eb7627c262ee0ee5210e57a2b4
+4t-practical-12tok-1rep-prefill-b256-ub128,paused,b12774,Q4_K_M,prefill,0,,,,,,,90.0,temperature at or above 85 C,3ed67e8cc65101eb7627c262ee0ee5210e57a2b4
+4t-practical-48tok-1rep,finished,b12774,Q4_K_M,decode,1,26,48,550.834,3844.79,14.268,47.45,72.0,,3ed67e8cc65101eb7627c262ee0ee5210e57a2b4
+8t-practical-48tok-1rep,finished,b12774,Q4_K_M,decode,1,26,48,514.515,4585.329,11.546,50.805,76.0,,3ed67e8cc65101eb7627c262ee0ee5210e57a2b4
