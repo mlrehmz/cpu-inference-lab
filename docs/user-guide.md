@@ -103,3 +103,31 @@ python3 scripts/lab_guard.py -- python3 scripts/verify-practical-quality.py \
 ```
 
 The script records only local output under ignored `logs/`; it does not make a broad quality claim. The original checks passed at two threads. The user guide's selected four-thread profile was not rechecked with the quality suite.
+
+## Docker
+
+Build from the checkout on Linux x86-64 with AVX2, FMA, F16C and BMI2:
+
+```sh
+docker build --platform linux/amd64 -t cpu-inference-lab:0.1.0 .
+docker run --rm --init -it -v lfm-models:/models cpu-inference-lab:0.1.0
+```
+
+The first launch downloads the pinned Q4_K_M GGUF directly from Hugging Face without authentication and verifies SHA-256 before moving it into place. The dedicated Docker volume is mounted at `/models`. Its lock serializes containers sharing that volume. Use one model volume for this workstation and avoid running native inference at the same time. The container runs as UID/GID 10001 with reduced process priority. Use native `lfm` when you need the host thermal and memory guard. Docker does not implement the host guard.
+
+```sh
+docker run --rm cpu-inference-lab:0.1.0 --help
+docker run --rm --init -it --network none -v lfm-models:/models \
+  -e THREADS=4 cpu-inference-lab:0.1.0 --system-prompt 'Keep answers brief.'
+```
+
+Use the offline command after the initial download. Type a message and press Enter for streamed replies. Exit with `/exit` or Ctrl-C. `THREADS` sets both thread counts. The model takes about 1.1 GB on disk. Use the native installation if you want to keep only one local model copy.
+
+Remove the container image and its dedicated model cache when you no longer need them:
+
+```sh
+docker image rm cpu-inference-lab:0.1.0
+docker volume rm lfm-models
+```
+
+The image packages the [MIT licensed llama.cpp runtime](https://github.com/ggml-org/llama.cpp/blob/b12774/LICENSE). The model is downloaded separately under the [LFM Open License v1.0](https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/blob/cd0c74c575b5c416f3011b5b4c298077f26ca8c2/LICENSE), which includes commercial use conditions.

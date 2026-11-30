@@ -1,0 +1,56 @@
+#!/bin/sh
+set -eu
+
+usage() {
+    printf '%s\n' 'Usage: lfm [--system-prompt TEXT]' 'Use /exit or Ctrl-C to leave. THREADS defaults to 4.'
+}
+
+case "$#" in
+    0) ;;
+    1) if [ "$1" = --help ] || [ "$1" = -h ]; then usage; exit 0; fi
+       usage >&2; exit 2 ;;
+    2) if [ "$1" != --system-prompt ]; then usage >&2; exit 2; fi ;;
+    *) usage >&2; exit 2 ;;
+esac
+
+threads=${THREADS:-4}
+case "$threads" in
+    1|2|3|4|5|6|7|8) ;;
+    *) printf '%s\n' 'THREADS must be between 1 and 8.' >&2; exit 2 ;;
+esac
+for flag in avx2 fma f16c bmi2; do
+    if ! grep -qw "$flag" /proc/cpuinfo; then
+        printf 'Required CPU feature unavailable: %s\n' "$flag" >&2
+        exit 1
+    fi
+done
+
+exec 9</models/.lfm.lock
+if ! flock -n 9; then
+    printf '%s\n' 'This model volume already has an active session.' >&2
+    exit 1
+fi
+model=/models/LFM3-1.7B-Q4_K_M.gguf
+checksum=3793e1e6e2266919d6e015287221b41100175a98eddaba92e111aed3b05c93c4
+verify() {
+    printf '%s  %s\n' "$checksum" "$1" | sha256sum -c --status
+}
+if [ ! -f "$model" ]; then
+    partial="$model.partial"
+    trap 'rm -f -- "$partial"' EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    curl -q --fail --show-error --location --retry 2 --connect-timeout 15 --max-time 600 \
+        --output "$partial" \
+        https://huggingface.co/LiquidAI/LFM3-1.7B-GGUF/resolve/cd0c74c575b5c416f3011b5b4c298077f26ca8c2/LFM3-1.7B-Q4_K_M.gguf
+    verify "$partial"
+    mv -- "$partial" "$model"
+    trap - EXIT INT TERM
+elif ! verify "$model"; then
+    printf '%s\n' 'Cached model checksum mismatch. Remove the damaged model or use a fresh volume.' >&2
+    exit 1
+fi
+
+exec nice -n 5 /opt/llama/llama-cli -m "$model" -ngl 0 \
+    -t "$threads" -tb "$threads" -c 4096 -b 2048 -ub 512 \
+    --no-warmup --reasoning off --simple-io "$@"
