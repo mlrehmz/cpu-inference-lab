@@ -22,6 +22,11 @@ lfm
 
 `lfm` starts the pinned native CLI from any working directory under the guard. No shell configuration is edited. To serve a loopback API instead, run `bash scripts/practical-serve.sh` and use the OpenAI-compatible endpoint at `http://127.0.0.1:8080/v1/chat/completions`.
 
+## Terminal demo
+
+The screenshot below shows an interactive local chat, the available terminal commands, and the model response. The displayed token rates are from that session and are illustrative, not benchmark results.
+
+
 ## Explore the work
 
 - [Technical report (PDF)](output/pdf/cpu-inference-lab-report.pdf)
